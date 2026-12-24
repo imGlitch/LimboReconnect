@@ -28,6 +28,7 @@ import com.velocitypowered.api.plugin.PluginContainer;
 import com.velocitypowered.api.plugin.annotation.DataDirectory;
 import com.velocitypowered.api.proxy.Player;
 import com.velocitypowered.api.proxy.ProxyServer;
+import com.velocitypowered.api.proxy.server.PingOptions;
 import com.velocitypowered.api.proxy.server.RegisteredServer;
 import com.velocitypowered.proxy.connection.MinecraftConnection;
 import com.velocitypowered.proxy.connection.MinecraftSessionHandler;
@@ -39,13 +40,17 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 import net.elytrium.limboapi.api.Limbo;
 import net.elytrium.limboapi.api.LimboFactory;
 import net.elytrium.limboapi.api.chunk.Dimension;
 import net.elytrium.limboapi.api.chunk.VirtualWorld;
+import net.elytrium.limboapi.api.command.LimboCommandMeta;
 import net.elytrium.limboapi.api.file.WorldFile;
 import net.elytrium.limboapi.api.protocol.PacketDirection;
 import net.elytrium.limboapi.api.protocol.packets.PacketMapping;
@@ -175,6 +180,15 @@ public class LimboReconnect {
             new PacketMapping(0x78, ProtocolVersion.MINECRAFT_26_4, true),
             });
 
+    if (CONFIG.hub.enabled) {
+      if (!CONFIG.hub.commands.isEmpty()) {
+        this.limbo.registerCommand(new LimboCommandMeta(CONFIG.hub.commands));
+      }
+
+      CONFIG.hub.servers.stream().filter(name -> this.server.getServer(name).isEmpty())
+          .forEach(name -> LOGGER.warn("Hub server '{}' is not registered in velocity.toml", name));
+    }
+
     this.offlineTitles.clear();
     CONFIG.messages.titles.titles.forEach(title -> this.offlineTitles.add(Title.title(
         SERIALIZER.deserialize(title.title),
@@ -202,6 +216,32 @@ public class LimboReconnect {
     CommandManager commandManager = this.server.getCommandManager();
     commandManager.unregister("limboreconnect");
     commandManager.register(this.commandMeta, new LimboReconnectCommand(this));
+  }
+
+  /**
+   * Returns all servers that can be used as a hub for players waiting for the specified server.
+   */
+  public List<RegisteredServer> getHubs(RegisteredServer restartingServer) {
+    if (!CONFIG.hub.enabled) {
+      return List.of();
+    }
+
+    List<String> names = CONFIG.hub.servers.isEmpty() ? this.server.getConfiguration().getAttemptConnectionOrder() : CONFIG.hub.servers;
+    return names.stream().map(this.server::getServer).flatMap(Optional::stream).filter(hub -> !hub.equals(restartingServer)).toList();
+  }
+
+  /**
+   * Pings all available hubs and picks a random one from those that responded.
+   */
+  public CompletableFuture<Optional<RegisteredServer>> findOnlineHub(RegisteredServer restartingServer, PingOptions pingOptions) {
+    List<CompletableFuture<Optional<RegisteredServer>>> pings = this.getHubs(restartingServer).stream()
+        .map(hub -> hub.ping(pingOptions).handle((ping, exception) -> exception == null ? Optional.of(hub) : Optional.<RegisteredServer>empty()))
+        .toList();
+
+    return CompletableFuture.allOf(pings.toArray(CompletableFuture[]::new)).thenApply(ignored -> {
+      List<RegisteredServer> online = pings.stream().map(CompletableFuture::join).flatMap(Optional::stream).toList();
+      return online.isEmpty() ? Optional.empty() : Optional.of(online.get(ThreadLocalRandom.current().nextInt(online.size())));
+    });
   }
 
   public void addPlayer(Player player, RegisteredServer server) {

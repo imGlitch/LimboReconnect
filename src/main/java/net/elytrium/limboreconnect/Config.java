@@ -56,6 +56,7 @@ public class Config extends YamlSerializable {
   @Comment(value = @CommentValue("Require permission to reconnect (limboreconnect.reconnect)"))
   public boolean requirePermission = false;
 
+  public Hub hub;
   public World world;
   public Messages messages;
   public Sounds sounds;
@@ -64,11 +65,27 @@ public class Config extends YamlSerializable {
 
   public Config() {
     super(Config.CONFIG);
+    this.hub = new Hub();
     this.world = new World();
     this.messages = new Messages();
     this.sounds = new Sounds();
   }
 
+
+  public static class Hub {
+
+    @Comment(value = @CommentValue("Allow players to leave to the hub instead of waiting for the restarting server"))
+    public boolean enabled = true;
+    @Comment(value = {
+        @CommentValue("Hub server names from velocity.toml, a random online one is used."),
+        @CommentValue("Leave empty to use the \"try\" list from velocity.toml")
+    })
+    public List<String> servers = List.of();
+    @Comment(value = @CommentValue("Commands that send the waiting player to the hub (without slash)"))
+    public List<String> commands = List.of("hub", "lobby");
+    @Comment(value = @CommentValue("Send player to the hub automatically after this time in milliseconds, 0 to wait forever"))
+    public long timeout = 120000;
+  }
 
   public static class World {
 
@@ -117,6 +134,14 @@ public class Config extends YamlSerializable {
   public static class Messages {
 
     public String reload = "<green>LimboReconnect reloaded";
+    @Comment(value = @CommentValue("Chat messages, leave empty to disable"))
+    public String hubHint = "<yellow>The server is restarting. Type <green>/hub</green> to return to the hub.";
+    @Comment(value = @CommentValue("Sent only if hub.timeout is set, {TIMEOUT} - time in seconds"))
+    public String hubTimeoutHint = "<gray>You will be moved to the hub automatically in {TIMEOUT} seconds.";
+    public String hubConnecting = "<green>Sending you to the hub...";
+    public String hubTimeout = "<yellow>The server is taking too long to restart, sending you to the hub...";
+    public String hubUnavailable = "<red>The hub is unavailable right now, please wait.";
+    public String unknownCommand = "<red>Only <green>/hub</green> is available while the server is restarting.";
     public Titles titles;
 
     public Messages() {

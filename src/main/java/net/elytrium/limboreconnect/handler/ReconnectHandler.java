@@ -38,6 +38,9 @@ public class ReconnectHandler implements LimboSessionHandler {
   private LimboPlayer player;
   private boolean connected = true;
   private boolean connecting = false;
+  private boolean searchingHub = false;
+  private boolean leaving = false;
+  private long spawnTime;
   private int titleIndex = -1;
   private final PlaySound waitSound;
   private final PlaySound connectSound;
@@ -58,8 +61,10 @@ public class ReconnectHandler implements LimboSessionHandler {
     this.player = player;
     this.player.disableFalling();
     this.player.setGameMode(CONFIG.world.gamemode);
-    this.player.getScheduledExecutor().schedule(this::tick, CONFIG.checkInterval, TimeUnit.MILLISECONDS);
+    this.spawnTime = System.nanoTime();
+    this.scheduleTick();
     this.tickMessages();
+    this.sendHints();
   }
 
   @Override
@@ -73,35 +78,113 @@ public class ReconnectHandler implements LimboSessionHandler {
     this.connectSound.setPosition(x, y, z);
   }
 
-  private void tick() {
-    if (!this.connected) {
+  @Override
+  public void onChat(String chat) {
+    if (!CONFIG.hub.enabled || !chat.startsWith("/")) {
       return;
     }
 
-    this.server.ping(this.pingOptions).whenComplete((ping, exception) -> {
+    String command = chat.substring(1).split(" ", 2)[0];
+    if (CONFIG.hub.commands.stream().anyMatch(command::equalsIgnoreCase)) {
+      this.player.getScheduledExecutor().execute(() -> this.moveToHub(false));
+    } else {
+      this.sendMessage(CONFIG.messages.unknownCommand);
+    }
+  }
+
+  private void scheduleTick() {
+    this.player.getScheduledExecutor().schedule(this::tick, CONFIG.checkInterval, TimeUnit.MILLISECONDS);
+  }
+
+  private void tick() {
+    if (!this.connected || this.leaving) {
+      return;
+    }
+
+    this.server.ping(this.pingOptions).whenCompleteAsync((ping, exception) -> {
+      if (!this.connected || this.leaving) {
+        return;
+      }
+
       if (exception != null) {
         if (CONFIG.debug) {
           LimboReconnect.getLogger()
               .info("{} can't ping {}", this.player.getProxyPlayer().getGameProfile().getName(), this.server.getServerInfo().getName());
         }
 
-        this.player.getScheduledExecutor().schedule(this::tick, CONFIG.checkInterval, TimeUnit.MILLISECONDS);
+        if (CONFIG.hub.timeout > 0 && System.nanoTime() - this.spawnTime >= TimeUnit.MILLISECONDS.toNanos(CONFIG.hub.timeout)) {
+          this.moveToHub(true);
+        }
+
+        this.scheduleTick();
       } else {
-        this.player.getScheduledExecutor().execute(() -> {
-          this.connecting = true;
-          this.titleIndex = -1;
-          this.player.getScheduledExecutor().schedule(() -> {
-            this.player.writePacket(this.connectSound);
-            this.player.getProxyPlayer().resetTitle();
-            this.player.disconnect(this.server);
-          }, CONFIG.joinDelay, TimeUnit.MILLISECONDS);
-        });
+        this.connecting = true;
+        this.titleIndex = -1;
+        this.player.getScheduledExecutor().schedule(() -> this.leaveTo(this.server), CONFIG.joinDelay, TimeUnit.MILLISECONDS);
       }
-    });
+    }, this.player.getScheduledExecutor());
+  }
+
+  /**
+   * Must be called from the player's event loop.
+   *
+   * @param automatic true if the waiting time is over, false if the player has requested it
+   */
+  private void moveToHub(boolean automatic) {
+    if (!this.connected || this.leaving || this.searchingHub) {
+      return;
+    }
+
+    this.searchingHub = true;
+    this.plugin.findOnlineHub(this.server, this.pingOptions).whenCompleteAsync((hub, exception) -> {
+      this.searchingHub = false;
+      // The server may come back while we are looking for a hub, so there is no need to move the player automatically anymore.
+      if (!this.connected || this.leaving || automatic && this.connecting) {
+        return;
+      }
+
+      if (exception == null && hub.isPresent()) {
+        this.sendMessage(automatic ? CONFIG.messages.hubTimeout : CONFIG.messages.hubConnecting);
+        this.leaveTo(hub.get());
+      } else if (!automatic) {
+        this.sendMessage(CONFIG.messages.hubUnavailable);
+      }
+    }, this.player.getScheduledExecutor());
+  }
+
+  private void leaveTo(RegisteredServer target) {
+    if (!this.connected || this.leaving) {
+      return;
+    }
+
+    this.leaving = true;
+    this.player.writePacket(this.connectSound);
+    this.player.getProxyPlayer().resetTitle();
+    this.player.disconnect(target);
+  }
+
+  private void sendHints() {
+    if (this.plugin.getHubs(this.server).isEmpty()) {
+      return;
+    }
+
+    if (!CONFIG.hub.commands.isEmpty()) {
+      this.sendMessage(CONFIG.messages.hubHint);
+    }
+
+    if (CONFIG.hub.timeout > 0) {
+      this.sendMessage(CONFIG.messages.hubTimeoutHint.replace("{TIMEOUT}", String.valueOf(TimeUnit.MILLISECONDS.toSeconds(CONFIG.hub.timeout))));
+    }
+  }
+
+  private void sendMessage(String message) {
+    if (!message.isEmpty()) {
+      this.player.getProxyPlayer().sendMessage(LimboReconnect.getSerializer().deserialize(message));
+    }
   }
 
   private void tickMessages() {
-    if (!this.connected) {
+    if (!this.connected || this.leaving) {
       return;
     }
 

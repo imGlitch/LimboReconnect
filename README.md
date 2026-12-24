@@ -19,12 +19,17 @@ Reconnect your players back after server restart. Built with ([**LimboAPI**](htt
 
 - Reconnect all players when a server restarts;
 - Supports definition of custom kick trigger messages with [**regex**](https://en.wikipedia.org/wiki/Regular_expression) support;
+- Let waiting players return to the hub with a command, or send them there automatically if the restart takes too long;
 - Send configurable [**Title**](https://minecraft.fandom.com/wiki/Commands/title) messages;
 - [**Minecraft Formatting**](https://www.digminecraft.com/lists/color_list_pc.php) support;
 - [**MiniMessage Formatting**](https://docs.adventure.kyori.net/minimessage/format.html) support;
 - And more...
 
 ## Commands and permissions
+
+### Player
+
+- **/hub, /lobby** - Leave to the hub while waiting for the restarting server (configurable, no permission required)
 
 ### Admin
 
