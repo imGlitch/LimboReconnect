@@ -39,6 +39,7 @@ Reconnect your players back after server restart. Built with ([**LimboAPI**](htt
 
 - Latest [**Velocity**](https://docs.papermc.io/velocity)
 - Latest [**LimboAPI**](https://github.com/Elytrium/LimboAPI)
+- For Bedrock players on 26.4 with [**Geyser**](https://geysermc.org/) on the proxy: `disable-compression: false` in the Geyser config, otherwise they cannot log in while LimboAPI is installed
 
 ## Donation
 

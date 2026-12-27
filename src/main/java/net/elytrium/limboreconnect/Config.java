@@ -18,9 +18,9 @@
 package net.elytrium.limboreconnect;
 
 import java.util.List;
-import net.elytrium.commons.kyori.serialization.Serializers;
 import net.elytrium.limboapi.api.file.BuiltInWorldFileType;
 import net.elytrium.limboapi.api.player.GameMode;
+import net.elytrium.limboapi.thirdparty.commons.kyori.serialization.Serializers;
 import net.elytrium.serializer.SerializerConfig;
 import net.elytrium.serializer.annotations.Comment;
 import net.elytrium.serializer.annotations.CommentValue;
@@ -41,9 +41,13 @@ public class Config extends YamlSerializable {
   })
   public Serializers serializer = Serializers.MINIMESSAGE;
 
-  @Comment(value = @CommentValue("Send player to the limbo, if disconnect reason contains this text (using regex)"))
+  @Comment(value = {
+      @CommentValue("Send player to the limbo, if disconnect reason contains this text (using regex)"),
+      @CommentValue("velocity.error.internal-server-connection-error is sent if the server closes the connection before its shutdown message is read")
+  })
   public String triggerMessage
-      = "((?i)^(server closed|server is restarting|multiplayer\\.disconnect\\.server_shutdown))+$";
+      = "((?i)^(server closed|server is restarting|multiplayer\\.disconnect\\.server_shutdown"
+      + "|velocity\\.error\\.internal-server-connection-error))+$";
 
   @Comment(value = @CommentValue("Server status check interval in milliseconds"))
   public long checkInterval = 1000;
