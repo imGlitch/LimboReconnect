@@ -18,9 +18,9 @@
 package net.elytrium.limboreconnect;
 
 import java.util.List;
-import net.elytrium.commons.kyori.serialization.Serializers;
 import net.elytrium.limboapi.api.file.BuiltInWorldFileType;
 import net.elytrium.limboapi.api.player.GameMode;
+import net.elytrium.limboapi.thirdparty.commons.kyori.serialization.Serializers;
 import net.elytrium.serializer.SerializerConfig;
 import net.elytrium.serializer.annotations.Comment;
 import net.elytrium.serializer.annotations.CommentValue;

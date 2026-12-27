@@ -22,29 +22,50 @@ repositories {
   mavenCentral()
 
   maven {
-    setName("elytrium-repo")
-    setUrl("https://maven.elytrium.net/repo/")
-  }
-  maven {
     setName("papermc-repo")
     setUrl("https://repo.papermc.io/repository/maven-public/")
+  }
+
+  // maven.elytrium.net is down, so LimboAPI and the Velocity proxy come from their official release jars.
+  ivy {
+    setName("limboapi-releases")
+    setUrl("https://github.com/Elytrium/LimboAPI/releases/download/")
+    patternLayout {
+      artifact("[revision]/limboapi-[revision].jar")
+    }
+    metadataSources {
+      artifact()
+    }
+    content {
+      includeModule("net.elytrium.limboapi", "limboapi")
+    }
+  }
+  ivy {
+    setName("velocity-downloads")
+    setUrl("https://fill-data.papermc.io/v1/objects/")
+    patternLayout {
+      artifact("[classifier]/velocity-[revision].jar")
+    }
+    metadataSources {
+      artifact()
+    }
+    content {
+      includeModule("com.velocitypowered", "velocity-proxy")
+    }
   }
 }
 
 dependencies {
-  compileOnly("net.elytrium.limboapi:api:$limboapiVersion")
+  compileOnly("net.elytrium.limboapi:limboapi:$limboapiVersion")
   compileOnly("com.velocitypowered:velocity-api:$velocityVersion")
   annotationProcessor("com.velocitypowered:velocity-api:$velocityVersion")
-  compileOnly("com.velocitypowered:velocity-proxy:$velocityVersion")
+  compileOnly("com.velocitypowered:velocity-proxy:$velocityVersion-$velocityBuild:$velocitySha256")
   compileOnly("io.netty:netty-handler:$nettyVersion")
   implementation("net.elytrium:serializer:$serializerVersion")
 }
 
 shadowJar {
   getArchiveClassifier().set("")
-
-  relocate("net.elytrium.commons.velocity", "net.elytrium.limboapi.thirdparty.commons.velocity")
-  relocate("net.elytrium.commons.kyori", "net.elytrium.limboapi.thirdparty.commons.kyori")
 }
 
 license {
